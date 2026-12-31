@@ -304,7 +304,7 @@
                                 AutomationProperties.AutomationId="Prepare" Content="配置加速"/>
                     </Grid>
                 </Border>
-                <TextBlock Text="PixelLift  1.1.0    ·    图片仅在此设备上处理" HorizontalAlignment="Center" Style="{StaticResource Note}" Margin="0,8,0,14"/>
+                <TextBlock Text="PixelLift  1.1.1    ·    图片仅在此设备上处理" HorizontalAlignment="Center" Style="{StaticResource Note}" Margin="0,8,0,14"/>
             </StackPanel>
         </ScrollViewer>
     </Grid>

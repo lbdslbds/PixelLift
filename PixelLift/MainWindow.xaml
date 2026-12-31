@@ -9,7 +9,11 @@
         </Grid.RowDefinitions>
         <TitleBar x:Name="AppTitle" Title="PixelLift" Height="48">
             <TitleBar.IconSource>
-                <ImageIconSource ImageSource="ms-appx:///Assets/AppIcon.ico"/>
+                <ImageIconSource>
+                    <ImageIconSource.ImageSource>
+                        <SvgImageSource UriSource="ms-appx:///Assets/TitleBar.svg"/>
+                    </ImageIconSource.ImageSource>
+                </ImageIconSource>
             </TitleBar.IconSource>
             <TitleBar.RightHeader>
                 <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,10,0">

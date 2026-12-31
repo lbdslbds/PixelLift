@@ -44,7 +44,7 @@ foreach ($path in $paths) {
     }
 }
 
-foreach ($file in 'PixelLift.exe','PixelLift.pri','Microsoft.UI.Xaml.dll','Microsoft.WindowsAppRuntime.dll','Microsoft.Windows.AI.MachineLearning.dll','onnxruntime.dll','DirectML.dll','vcruntime140.dll','msvcp140.dll','Assets/AppIcon.ico','Assets/Landscape.svg') {
+foreach ($file in 'PixelLift.exe','PixelLift.pri','Microsoft.UI.Xaml.dll','Microsoft.WindowsAppRuntime.dll','Microsoft.Windows.AI.MachineLearning.dll','onnxruntime.dll','DirectML.dll','vcruntime140.dll','msvcp140.dll','Assets/AppIcon.ico','Assets/TitleBar.svg','Assets/Landscape.svg') {
     if (!(Test-Path -LiteralPath (Join-Path $folder $file) -PathType Leaf)) { throw "Missing $file" }
 }
 $files = Get-ChildItem -LiteralPath $folder -File -Recurse -Force
