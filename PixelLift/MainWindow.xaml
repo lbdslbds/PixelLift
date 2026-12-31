@@ -12,13 +12,22 @@
                 <ImageIconSource ImageSource="ms-appx:///Assets/AppIcon.ico"/>
             </TitleBar.IconSource>
             <TitleBar.RightHeader>
-                <Button x:Name="SettingsButton" AutomationProperties.AutomationId="Settings"
-                        Style="{StaticResource SubtleButtonStyle}" Click="ToggleSettings" Margin="0,0,10,0">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon x:Name="NavIcon" Glyph="&#xE713;" FontSize="16"/>
-                        <TextBlock x:Name="NavLabel" Text="设置"/>
-                    </StackPanel>
-                </Button>
+                <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,10,0">
+                    <Button x:Name="ModeButton" AutomationProperties.AutomationId="SwitchMode"
+                            Style="{StaticResource SubtleButtonStyle}" Click="ToggleMode">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon x:Name="ModeIcon" Glyph="&#xE8FD;" FontSize="16"/>
+                            <TextBlock x:Name="ModeLabel" Text="批量处理"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="SettingsButton" AutomationProperties.AutomationId="Settings"
+                            Style="{StaticResource SubtleButtonStyle}" Click="ToggleSettings">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon x:Name="NavIcon" Glyph="&#xE713;" FontSize="16"/>
+                            <TextBlock x:Name="NavLabel" Text="设置"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
             </TitleBar.RightHeader>
         </TitleBar>
         <local:MainPage x:Name="Editor" Grid.Row="1"/>

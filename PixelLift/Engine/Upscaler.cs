@@ -4,37 +4,67 @@ namespace PixelLift.Engine;
 
 internal readonly record struct RenderProgress(string Device, int Percent);
 
-internal static class Upscaler
+internal sealed partial class Upscaler(byte[] weights, Device[] devices) : IDisposable
 {
     // 15 spatial convolutions plus one depthwise convolution. A 16-pixel
     // context on each internal edge keeps every retained pixel fully covered.
     private const int Context = 16;
     private const int Tile = 192;
     private const int Stride = Tile - Context * 2;
+    private InferenceSession? _session;
+    private (Device Device, int Width, int Height) _key;
+
+    // A batch owns at most one live session. Most images use the same 192 x 192
+    // input, so the NPU only needs to compile the network once for those images.
+    private InferenceSession SessionFor(Device device, int width, int height)
+    {
+        if (_session is not null && _key == (device, width, height)) return _session;
+        Dispose();
+        _session = device.Open(SpanV2.CreateGraph(weights, width, height));
+        _key = (device, width, height);
+        return _session;
+    }
+
+    public void Dispose()
+    {
+        _session?.Dispose();
+        _session = null;
+    }
 
     public static Device Render(Raster source, byte[] weights, Device[] devices, string destination,
         IProgress<RenderProgress> progress, Action<string> report, CancellationToken token)
     {
+        using var engine = new Upscaler(weights, devices);
+        return engine.RenderFile(source, destination, progress.Report, report, token, overwrite: true);
+    }
+
+    public Device RenderFile(Raster source, string destination, Action<RenderProgress> progress,
+        Action<string> report, CancellationToken token, bool overwrite = false)
+    {
         token.ThrowIfCancellationRequested();
         int tw = Math.Min(source.Width, Tile), th = Math.Min(source.Height, Tile);
-        byte[] graph = SpanV2.CreateGraph(weights, tw, th);
         string temp = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(destination))!,
             $".pixellift-{Guid.NewGuid():N}.part");
         try
         {
             var selected = Devices.Run(devices, device =>
             {
-                progress.Report(new(device.Name, 0));
-                using var session = device.Open(graph);
+                progress(new(device.Name, 0));
+                var session = SessionFor(device, tw, th);
                 token.ThrowIfCancellationRequested();
                 using var file = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None);
                 using var png = new PngWriter(file, source.Width * 4, source.Height * 4);
-                RenderTiles(source, session, png, tw, th, p => progress.Report(new(device.Name, p)), token);
+                RenderTiles(source, session, png, tw, th, p => progress(new(device.Name, p)), token);
                 png.Finish();
             }, report, token);
             token.ThrowIfCancellationRequested();
-            File.Move(temp, destination, overwrite: true);
+            File.Move(temp, destination, overwrite);
             return selected;
+        }
+        catch
+        {
+            Dispose();
+            throw;
         }
         finally { File.Delete(temp); }
     }

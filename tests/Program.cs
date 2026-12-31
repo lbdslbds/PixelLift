@@ -124,6 +124,7 @@ try
     if (!File.ReadAllBytes(path).AsSpan().SequenceEqual(saved) || Directory.GetFiles(dir.FullName).Length != 1)
         throw new Exception("Cancelled render changed the destination or left temporary files.");
     Console.WriteLine("PASS mid-render cancellation preserves existing output.");
+    await BatchChecks.RunAsync(dir.FullName, weights);
 }
 finally { dir.Delete(recursive: true); }
 

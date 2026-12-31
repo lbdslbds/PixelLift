@@ -17,7 +17,6 @@ public sealed partial class MainPage : Page
 {
     private static readonly string DataPath = Path.Combine(AppContext.BaseDirectory, "Data");
     private static readonly string ThemePath = Path.Combine(DataPath, "theme.txt");
-    private static readonly string[] Extensions = [".png", ".jpg", ".jpeg", ".bmp", ".webp"];
     private readonly ModelStore _model = new(DataPath);
     private MainWindow _window = null!;
     private Raster? _image;
@@ -32,6 +31,7 @@ public sealed partial class MainPage : Page
     internal void Initialize(MainWindow window)
     {
         _window = window;
+        QueueView.ItemsSource = _rows;
         int index = 0;
         try
         {
@@ -50,8 +50,18 @@ public sealed partial class MainPage : Page
         };
         KeyboardAccelerators.Add(open);
         var args = Environment.GetCommandLineArgs();
-        if (args.Length > 1 && File.Exists(args[1]))
-            Loaded += async (_, _) => { if (_image is null && !_busy) await LoadFileAsync(args[1]); };
+        if (args.Length > 1)
+            Loaded += OpenArguments;
+
+        async void OpenArguments(object sender, RoutedEventArgs e)
+        {
+            Loaded -= OpenArguments;
+            if (_busy) return;
+            Begin();
+            try { await ImportAsync(args[1..]); }
+            catch (Exception ex) { Error(ex); }
+            finally { End(); }
+        }
     }
 
     private void ThemeChanged(object sender, SelectionChangedEventArgs args)
@@ -73,8 +83,8 @@ public sealed partial class MainPage : Page
     private void UpdateControls()
     {
         bool ready = _model.Installed;
-        _window.UpdateNavigation(_settings, _busy);
-        Pick.IsEnabled = Replace.IsEnabled = ModelButton.IsEnabled = !_busy;
+        _window.UpdateNavigation(_settings, _busy, _batch);
+        Pick.IsEnabled = PickFolder.IsEnabled = Replace.IsEnabled = ModelButton.IsEnabled = !_busy;
         Download.IsEnabled = !_busy || _downloading;
         Download.Content = _downloading ? "取消下载" : ready ? "重新下载" : "下载模型";
         Prepare.IsEnabled = RemoveModel.IsEnabled = !_busy;
@@ -83,6 +93,18 @@ public sealed partial class MainPage : Page
         if (!_downloading)
             ModelState.Text = ready ? "已安装  ·  SHA-256 校验通过" :
                 File.Exists(_model.FilePath) ? "校验失败，请重新下载" : "未下载  ·  552 KiB";
+        StudioTitle.Text = _batch ? "批量超分" : "图像超分";
+        Empty.Visibility = (_batch ? _rows.Count == 0 : _image is null) ? Visibility.Visible : Visibility.Collapsed;
+        Viewer.Visibility = !_batch && _image is not null ? Visibility.Visible : Visibility.Collapsed;
+        BatchPane.Visibility = _batch && _rows.Count != 0 ? Visibility.Visible : Visibility.Collapsed;
+        Overall.Visibility = BatchOutput.Visibility = _batch ? Visibility.Visible : Visibility.Collapsed;
+        ImageInfo.Visibility = _batch ? Visibility.Collapsed : Visibility.Visible;
+        if (_batch)
+        {
+            UpdateBatchControls(ready);
+            return;
+        }
+        ShowOutput.Content = "在文件夹中显示";
         Start.IsEnabled = _rendering || (!_busy && _image is not null && ready);
         StartLabel.Text = _rendering ? "取消处理" : _outputPath is null ? "开始超分" : "另存一份";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(Start, StartLabel.Text);
@@ -102,7 +124,7 @@ public sealed partial class MainPage : Page
 
     private void End()
     {
-        _busy = _rendering = _downloading = false;
+        _busy = _rendering = _downloading = _scanning = false;
         Progress.Visibility = Transfer.Visibility = Visibility.Collapsed;
         _work?.Dispose();
         _work = null;
@@ -225,9 +247,9 @@ public sealed partial class MainPage : Page
         try
         {
             var picker = new FileOpenPicker(_window.AppWindow.Id) { Title = "选择图片" };
-            foreach (string extension in Extensions) picker.FileTypeFilter.Add(extension);
-            var item = await picker.PickSingleFileAsync();
-            if (item is not null) await LoadCoreAsync(item.Path);
+            foreach (string extension in BatchFiles.Extensions) picker.FileTypeFilter.Add(extension);
+            var items = await picker.PickMultipleFilesAsync();
+            if (items is { Count: > 0 }) await ImportAsync(items.Select(item => item.Path).ToArray());
         }
         catch (Exception ex) { Error(ex); }
         finally { End(); }
@@ -237,35 +259,29 @@ public sealed partial class MainPage : Page
     {
         e.AcceptedOperation = !_busy && e.DataView.Contains(StandardDataFormats.StorageItems)
             ? DataPackageOperation.Copy : DataPackageOperation.None;
+        e.Handled = true;
     }
 
     private async void DropImage(object sender, DragEventArgs e)
     {
         if (_busy || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         var deferral = e.GetDeferral();
+        e.Handled = true;
         Begin();
         try
         {
-            var items = await e.DataView.GetStorageItemsAsync();
-            if (items.Count != 1 || items[0] is not StorageFile file)
-                throw new InvalidDataException("请一次拖入一张图片。");
-            await LoadCoreAsync(file.Path);
+            string[] paths;
+            try { paths = await BatchFiles.ReadDropAsync(e.DataView); }
+            finally { deferral.Complete(); }
+            await ImportAsync(paths);
         }
-        catch (Exception ex) { Error(ex); }
-        finally { deferral.Complete(); End(); }
-    }
-
-    private async Task LoadFileAsync(string path)
-    {
-        Begin();
-        try { await LoadCoreAsync(path); }
         catch (Exception ex) { Error(ex); }
         finally { End(); }
     }
 
     private async Task LoadCoreAsync(string path)
     {
-        if (!Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+        if (!BatchFiles.Supported(path))
             throw new InvalidDataException("请选择 PNG、JPEG、BMP 或 WebP 图片。");
         Status.Text = "正在读取图片…";
         var raster = await Task.Run(() => Raster.ReadAsync(path));
@@ -289,8 +305,10 @@ public sealed partial class MainPage : Page
 
     private async void StartClicked(object sender, RoutedEventArgs e)
     {
-        if (_rendering) { _work?.Cancel(); Start.IsEnabled = false; Status.Text = "正在取消…"; return; }
-        if (_busy || _image is null || _sourcePath is null) return;
+        if (_rendering || _scanning) { _work?.Cancel(); Start.IsEnabled = false; Status.Text = "正在取消…"; return; }
+        if (_busy) return;
+        if (_batch) { await StartBatchAsync(); return; }
+        if (_image is null || _sourcePath is null) return;
         Begin();
         try
         {
@@ -360,9 +378,16 @@ public sealed partial class MainPage : Page
 
     private async void ShowFile(object sender, RoutedEventArgs e)
     {
-        if (_outputPath is null) return;
         try
         {
+            if (_batch)
+            {
+                if (_outputFolder is null) return;
+                if (!await Launcher.LaunchFolderAsync(await StorageFolder.GetFolderFromPathAsync(_outputFolder)))
+                    throw new IOException("无法打开输出目录。");
+                return;
+            }
+            if (_outputPath is null) return;
             var file = await StorageFile.GetFileFromPathAsync(_outputPath);
             var options = new FolderLauncherOptions();
             options.ItemsToSelect.Add(file);

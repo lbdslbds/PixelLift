@@ -43,9 +43,15 @@ public sealed partial class MainWindow : Window
         Root.ActualTheme == ElementTheme.Dark ? TitleBarTheme.Dark : TitleBarTheme.Light;
 
     private void ToggleSettings(object sender, RoutedEventArgs e) => Editor.ToggleSettings();
+    private void ToggleMode(object sender, RoutedEventArgs e) => Editor.ToggleMode();
 
-    internal void UpdateNavigation(bool settings, bool busy)
+    internal void UpdateNavigation(bool settings, bool busy, bool batch)
     {
+        ModeButton.Visibility = settings ? Visibility.Collapsed : Visibility.Visible;
+        ModeButton.IsEnabled = !busy;
+        ModeIcon.Glyph = batch ? "\uEB9F" : "\uE8FD";
+        ModeLabel.Text = batch ? "单图处理" : "批量处理";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ModeButton, ModeLabel.Text);
         SettingsButton.IsEnabled = !busy;
         NavLabel.Text = settings ? "返回" : "设置";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SettingsButton, NavLabel.Text);
