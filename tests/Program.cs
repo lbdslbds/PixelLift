@@ -86,6 +86,28 @@ try
     if (cpu.Width != w * 4 || cpu.Height != h * 4 || cpu.Rgba[3] != 0 ||
         cpu.Rgba[4 * 160 + 3] != 128 || cpu.Rgba[^1] != 255) throw new Exception("Unexpected PNG size/alpha.");
     Console.WriteLine("PASS CPU tiled RGBA PNG round-trip.");
+    // Compare against a single full-frame pass on both sides of the tile
+    // boundaries, including the partial tiles on the bottom and right.
+    using (var full = new InferenceSession(SpanV2.CreateGraph(weights, w, h)))
+    {
+        float[] rgb = new float[w * h * 3];
+        for (int c = 0; c < 3; c++)
+            for (int j = 0; j < w * h; j++) rgb[c * w * h + j] = pixels[j * 4 + c] / 255f;
+        using var input = OrtValue.CreateTensorValueFromMemory(rgb, [1, 3, h, w]);
+        using var options = new RunOptions();
+        using var values = full.Run(options, new[] { "rgb" }, new[] { input }, new[] { "sr" });
+        var expected = values.First().GetTensorDataAsSpan<float>();
+        foreach (int y in new[] { 0, 638, 639, 640, 641, h * 4 - 1 })
+        foreach (int x in new[] { 320, 638, 639, 640, 641, w * 4 - 1 })
+        for (int c = 0; c < 3; c++)
+        {
+            int pos = y * w * 4 + x;
+            float sample = Math.Clamp(expected[c * w * h * 16 + pos] * 255, 0, 255);
+            if (Math.Abs(sample - cpu.Rgba[pos * 4 + c]) > 1)
+                throw new Exception($"Tiling seam at {x},{y}, channel {c}.");
+        }
+    }
+    Console.WriteLine("PASS full-frame comparison at 108 tile edge samples.");
     var selected = Upscaler.Render(image, weights, devices, path, progress, Console.WriteLine, default);
     var actual = await Raster.ReadAsync(path);
     var delta = actual.Rgba.Zip(cpu.Rgba, (a,b) => Math.Abs(a - b)).Average();
