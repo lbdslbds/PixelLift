@@ -1,0 +1,24 @@
+name: Inference checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Compile Native AOT tests
+        run: dotnet publish tests/EngineChecks.csproj -c Release -p:Platform=x64 -r win-x64 -p:RestoreLockedMode=true -o artifacts/checks
+      - name: Exercise the real model on Windows
+        run: ./artifacts/checks/EngineChecks.exe
