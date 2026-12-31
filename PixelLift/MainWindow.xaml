@@ -1,0 +1,26 @@
+<Window x:Class="PixelLift.MainWindow" Title="PixelLift"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:PixelLift">
+    <Grid x:Name="Root" Background="{ThemeResource Workspace}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <TitleBar x:Name="AppTitle" Title="PixelLift" Height="48">
+            <TitleBar.IconSource>
+                <ImageIconSource ImageSource="ms-appx:///Assets/AppIcon.ico"/>
+            </TitleBar.IconSource>
+            <TitleBar.RightHeader>
+                <Button x:Name="SettingsButton" AutomationProperties.AutomationId="Settings"
+                        Style="{StaticResource SubtleButtonStyle}" Click="ToggleSettings" Margin="0,0,10,0">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon x:Name="NavIcon" Glyph="&#xE713;" FontSize="16"/>
+                        <TextBlock x:Name="NavLabel" Text="设置"/>
+                    </StackPanel>
+                </Button>
+            </TitleBar.RightHeader>
+        </TitleBar>
+        <local:MainPage x:Name="Editor" Grid.Row="1"/>
+    </Grid>
+</Window>

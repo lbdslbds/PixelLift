@@ -33,16 +33,30 @@ internal sealed record Device(string Name, OrtHardwareDeviceType Kind, OrtEpDevi
 
 internal static class Devices
 {
+    private static readonly SemaphoreSlim CatalogGate = new(1);
+
     // Provider installation is explicit and separate from the SPANV2 download.
     public static async Task<int> PrepareAsync()
     {
-        var catalog = ExecutionProviderCatalog.GetDefault()
-            ?? throw new NotSupportedException("此系统不支持 Windows ML 组件目录。");
-        var providers = await catalog.EnsureAndRegisterCertifiedAsync();
-        return providers.Count;
+        await CatalogGate.WaitAsync();
+        try
+        {
+            var catalog = ExecutionProviderCatalog.GetDefault()
+                ?? throw new NotSupportedException("此系统不支持 Windows ML 组件目录。");
+            var providers = await catalog.EnsureAndRegisterCertifiedAsync();
+            return providers.Count;
+        }
+        finally { CatalogGate.Release(); }
     }
 
     public static async Task<Device[]> DiscoverAsync(Action<string> report)
+    {
+        await CatalogGate.WaitAsync();
+        try { return await ListRegisteredAsync(report); }
+        finally { CatalogGate.Release(); }
+    }
+
+    private static async Task<Device[]> ListRegisteredAsync(Action<string> report)
     {
         try
         {
